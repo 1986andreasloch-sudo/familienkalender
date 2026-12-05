@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#183b35" />
+  <meta name="description" content="Gemeinsamer Familienkalender" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <title>Familienkalender</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#172522;background:#f4f7f5;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padding:12px 16px;background:#1d6254;color:#fff;font-weight:650}button.secondary{background:#e5eeea;color:#21443b}button.danger{background:#fbe8e6;color:#9b2f27}button:disabled{opacity:.5;cursor:not-allowed}
+    .wrap{max-width:760px;margin:auto;padding:18px 14px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 18px}.brand{font-size:23px;font-weight:800;letter-spacing:-.6px}.sub{color:#60716c;font-size:13px}.card{background:white;border:1px solid #e1e9e5;border-radius:18px;padding:17px;margin:12px 0;box-shadow:0 3px 14px #183b3508}.hidden{display:none!important}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:13px;font-weight:700;color:#53645e}.field input,.field select,.field textarea{width:100%;border:1px solid #d5e0da;border-radius:11px;padding:12px;background:#fff;color:#172522}.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.pill{display:inline-block;background:#e8f3ee;color:#1d6254;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}.muted{color:#687a73}.error{color:#a52d25;background:#fff0ee;padding:10px;border-radius:10px;margin:10px 0}.success{color:#155b43;background:#eaf6ef;padding:10px;border-radius:10px;margin:10px 0}.calendar-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.calendar-head h2{font-size:20px;margin:0}.monthnav{display:flex;gap:6px}.monthnav button{padding:8px 12px}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:14px}.dow{text-align:center;color:#718079;font-size:12px;padding:5px}.day{min-height:48px;padding:6px 2px;background:#f3f7f5;color:#263b34;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}.day.selected{background:#1d6254;color:white}.day.today{outline:2px solid #91b9aa}.dots{display:flex;gap:3px}.dot{width:5px;height:5px;border-radius:50%;background:#df9a35}.selected .dot{background:white}.event{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid #edf1ee}.event:last-child{border-bottom:0}.time{font-size:12px;font-weight:800;color:#1d6254;min-width:48px;padding-top:2px}.event-title{font-weight:700}.event-meta{font-size:12px;color:#718079;margin-top:3px}.event-actions{margin-left:auto;display:flex;gap:5px}.event-actions button{padding:7px 9px;font-size:12px}.small{font-size:12px}.footer{color:#718079;font-size:12px;text-align:center;margin-top:22px}
+    @media(min-width:650px){.wrap{padding-top:28px}.day{min-height:64px}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><div><div class="brand">📅 Familienkalender</div><div class="sub">Gemeinsam planen. Gemeinsam den Überblick behalten.</div></div><span id="connection" class="pill">Nicht verbunden</span></header>
+  <section id="authView" class="card">
+    <h2 style="margin:0 0 5px">Willkommen</h2><p class="muted" style="margin-top:0">Melde dich an oder erstelle ein Konto für euren Familienkalender.</p>
+    <div id="authMessage"></div>
+    <div class="field"><label for="email">E-Mail-Adresse</label><input id="email" type="email" autocomplete="email" placeholder="name@beispiel.de"></div>
+    <div class="field"><label for="password">Passwort</label><input id="password" type="password" autocomplete="current-password" placeholder="Mindestens 8 Zeichen"></div>
+    <div class="row"><button id="loginBtn">Anmelden</button><button id="signupBtn" class="secondary">Konto erstellen</button></div>
+    <p class="small muted">Die Anmeldung erfolgt sicher über Supabase. Dein Passwort wird nicht in dieser App gespeichert.</p>
+  </section>
+
+  <section id="familyView" class="card hidden">
+    <h2 style="margin:0 0 6px">Eure Familie einrichten</h2><p class="muted">Erstelle einen gemeinsamen Kalender oder tritt mit einem Einladungscode bei.</p>
+    <div id="familyMessage"></div>
+    <div class="field"><label for="familyName">Familienname</label><input id="familyName" placeholder="z. B. Familie Loch"></div>
+    <button id="createFamilyBtn">Familienkalender erstellen</button>
+    <hr style="border:0;border-top:1px solid #e7eeea;margin:18px 0">
+    <div class="field"><label for="inviteCode">Einladungscode</label><input id="inviteCode" placeholder="8-stelliger Code" autocapitalize="characters"></div>
+    <button id="joinFamilyBtn" class="secondary">Mit Einladungscode beitreten</button>
+  </section>
+
+  <main id="appView" class="hidden">
+    <section class="card">
+      <div class="row" style="align-items:flex-start"><div style="flex:1"><div class="sub">Gemeinsamer Kalender</div><h2 id="familyTitle" style="margin:3px 0">Familie</h2><div class="small muted" id="userLabel"></div></div><button id="logoutBtn" class="secondary" style="flex:0 0 auto">Abmelden</button></div>
+      <div class="row" style="margin-top:14px"><button id="inviteBtn" class="secondary">Anita einladen</button><button id="newEventBtn">+ Termin</button></div>
+      <div id="inviteResult" class="success hidden" style="margin-top:12px"></div>
+    </section>
+    <section class="card">
+      <div class="calendar-head"><h2 id="monthLabel"></h2><div class="monthnav"><button id="prevMonth" class="secondary" aria-label="Vorheriger Monat">‹</button><button id="todayBtn" class="secondary">Heute</button><button id="nextMonth" class="secondary" aria-label="Nächster Monat">›</button></div></div>
+      <div class="grid" id="calendarGrid"></div>
+    </section>
+    <section class="card">
+      <div class="row" style="justify-content:space-between"><h3 id="selectedLabel" style="margin:0">Termine</h3><span class="pill" id="eventCount">0 Termine</span></div>
+      <div id="eventsList" class="muted small" style="margin-top:10px">Noch keine Termine.</div>
+    </section>
+    <section id="eventForm" class="card hidden">
+      <h3 id="formHeading" style="margin-top:0">Neuen Termin eintragen</h3>
+      <div class="field"><label for="eventTitle">Titel</label><input id="eventTitle" placeholder="z. B. Kinderarzt"></div>
+      <div class="row"><div class="field"><label for="eventDate">Datum</label><input id="eventDate" type="date"></div><div class="field"><label for="eventTime">Uhrzeit</label><input id="eventTime" type="time" value="09:00"></div></div>
+      <div class="row"><div class="field"><label for="eventCategory">Kategorie</label><select id="eventCategory"><option>Familie</option><option>Kinder</option><option>Haushalt</option><option>Arbeit</option><option>Freizeit</option><option>Wichtig</option></select></div><div class="field"><label for="eventReminder">Erinnerung</label><select id="eventReminder"><option value="0">Keine</option><option value="15">15 Minuten vorher</option><option value="30" selected>30 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></div></div>
+      <div class="field"><label for="eventDescription">Notiz (optional)</label><textarea id="eventDescription" rows="2" placeholder="Weitere Informationen"></textarea></div>
+      <div class="row"><button id="saveEventBtn">Termin speichern</button><button id="cancelEventBtn" class="secondary">Abbrechen</button></div>
+      <div class="small muted" style="margin-top:10px">Erinnerungen werden zunächst im Termin gespeichert. Push-Erinnerungen im Hintergrund richten wir als nächsten Schritt ein.</div>
+    </section>
+  </main>
+  <div class="footer">Familienkalender · Prototyp 1 · Daten werden in eurem Supabase-Projekt gespeichert.</div>
+</div>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const SUPABASE_URL = 'https://jdqbbyzrlxwfbncckqup.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Qb582yErIf7ScwRbqbPaeA_J2wBFffl';
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const $ = id => document.getElementById(id);
+let user=null, family=null, events=[], selectedDate=localDate(new Date()), shownMonth=new Date(), editingId=null, channel=null;
+function localDate(d){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
+function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function msg(id,text,type='error'){const el=$(id);el.className=type;el.textContent=text;el.classList.remove('hidden')}
+function clearMsg(id){$(id).classList.add('hidden');$(id).textContent=''}
+function show(view){['authView','familyView','appView'].forEach(id=>$(id).classList.toggle('hidden',id!==view))}
+async function refreshSession(){const {data:{session}}=await supabase.auth.getSession();user=session?.user||null; if(user) await loadFamily(); else {show('authView');$('connection').textContent='Nicht angemeldet'} }
+async function loadFamily(){
+ $('connection').textContent='Verbinde…';
+ const {data:members,error}=await supabase.from('family_members').select('family_id').eq('user_id',user.id).limit(1);
+ if(error){show('familyView');msg('familyMessage','Datenbankfehler: '+error.message);$('connection').textContent='Fehler';return}
+ if(!members?.length){show('familyView');$('connection').textContent='Angemeldet';$('userLabel').textContent=user.email;return}
+ const {data:f,error:fe}=await supabase.from('families').select('id,name').eq('id',members[0].family_id).single();
+ if(fe){show('familyView');msg('familyMessage','Familie konnte nicht geladen werden: '+fe.message);return}
+ family=f; $('familyTitle').textContent=f.name; $('userLabel').textContent=user.email; show('appView'); await loadEvents(); subscribeRealtime(); renderCalendar();
+}
+async function loadEvents(){const {data,error}=await supabase.from('calendar_events').select('*').eq('family_id',family.id).order('starts_at');if(error){alert('Termine konnten nicht geladen werden: '+error.message);return}events=data||[];$('connection').textContent='Synchronisiert';renderCalendar();renderEvents()}
+function subscribeRealtime(){if(channel)supabase.removeChannel(channel);channel=supabase.channel('family-events-'+family.id).on('postgres_changes',{event:'*',schema:'public',table:'calendar_events',filter:'family_id=eq.'+family.id},()=>loadEvents()).subscribe()}
+$('loginBtn').onclick=async()=>{clearMsg('authMessage');const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)msg('authMessage',error.message);else await refreshSession()};
+$('signupBtn').onclick=async()=>{clearMsg('authMessage');const {data,error}=await supabase.auth.signUp({email:$('email').value.trim(),password:$('password').value,options:{emailRedirectTo:location.origin}});if(error)msg('authMessage',error.message);else msg('authMessage',data.session?'Konto erstellt. Du bist angemeldet.':'Bitte bestätige deine E-Mail über den zugesandten Link. Danach kannst du dich anmelden.','success')};
+$('logoutBtn').onclick=async()=>{await supabase.auth.signOut();family=null;events=[];show('authView');$('connection').textContent='Abgemeldet'};
+$('createFamilyBtn').onclick=async()=>{clearMsg('familyMessage');const name=$('familyName').value.trim();if(!name){msg('familyMessage','Bitte einen Familiennamen eingeben.');return}const {data,error}=await supabase.rpc('create_family',{p_name:name});if(error){msg('familyMessage','Familie konnte nicht erstellt werden: '+error.message);return}await loadFamily()};
+$('joinFamilyBtn').onclick=async()=>{clearMsg('familyMessage');const code=$('inviteCode').value.trim().toUpperCase();if(!code){msg('familyMessage','Bitte Einladungscode eingeben.');return}const {error}=await supabase.rpc('join_family',{p_code:code});if(error){msg('familyMessage','Beitritt fehlgeschlagen: '+error.message);return}await loadFamily()};
+$('inviteBtn').onclick=async()=>{const {data,error}=await supabase.rpc('create_family_invite',{p_family_id:family.id});if(error){msg('inviteResult','Einladung konnte nicht erstellt werden: '+error.message);return}const code=data;$('inviteResult').textContent='Einladungscode für Anita: '+code+' · 7 Tage gültig. Bitte sicher teilen.';$('inviteResult').classList.remove('hidden');try{await navigator.clipboard.writeText(code);$('inviteResult').textContent+=' (Code wurde kopiert.)'}catch{}}
+$('newEventBtn').onclick=()=>openForm();$('cancelEventBtn').onclick=()=>{$('eventForm').classList.add('hidden');editingId=null};
+function openForm(e=null){editingId=e?.id||null;$('formHeading').textContent=e?'Termin bearbeiten':'Neuen Termin eintragen';$('eventTitle').value=e?.title||'';$('eventDate').value=e?localDate(new Date(e.starts_at)):selectedDate;$('eventTime').value=e?new Date(e.starts_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'09:00';$('eventCategory').value=e?.category||'Familie';$('eventReminder').value=String(e?.reminder_minutes??30);$('eventDescription').value=e?.description||'';$('eventForm').classList.remove('hidden');$('eventForm').scrollIntoView({behavior:'smooth',block:'start'})}
+$('saveEventBtn').onclick=async()=>{const title=$('eventTitle').value.trim(),date=$('eventDate').value,time=$('eventTime').value;if(!title||!date||!time){alert('Bitte Titel, Datum und Uhrzeit ausfüllen.');return}const starts=new Date(date+'T'+time);const payload={family_id:family.id,title,starts_at:starts.toISOString(),category:$('eventCategory').value,reminder_minutes:Number($('eventReminder').value)||null,description:$('eventDescription').value.trim()||null,updated_at:new Date().toISOString()};let result;if(editingId)result=await supabase.from('calendar_events').update(payload).eq('id',editingId);else result=await supabase.from('calendar_events').insert({...payload,created_by:user.id});if(result.error){alert('Speichern fehlgeschlagen: '+result.error.message);return}$('eventForm').classList.add('hidden');editingId=null;selectedDate=date;await loadEvents()};
+async function deleteEvent(id){if(!confirm('Diesen Termin wirklich löschen?'))return;const {error}=await supabase.from('calendar_events').delete().eq('id',id);if(error)alert('Löschen fehlgeschlagen: '+error.message);else await loadEvents()}
+function renderCalendar(){const y=shownMonth.getFullYear(),m=shownMonth.getMonth();$('monthLabel').textContent=new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric'}).format(shownMonth);$('calendarGrid').innerHTML=['Mo','Di','Mi','Do','Fr','Sa','So'].map(x=>`<div class="dow">${x}</div>`).join('');const offset=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();for(let i=0;i<offset;i++)$('calendarGrid').insertAdjacentHTML('beforeend','<div></div>');for(let d=1;d<=days;d++){const date=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,count=events.filter(e=>localDate(new Date(e.starts_at))===date).length;const cls=['day',date===selectedDate?'selected':'',date===localDate(new Date())?'today':''].join(' ');$('calendarGrid').insertAdjacentHTML('beforeend',`<button class="${cls}" data-date="${date}"><span>${d}</span>${count?`<span class="dots"><i class="dot"></i>${count>1?`<i class="dot"></i>`:''}</span>`:''}</button>`)}$('calendarGrid').querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{selectedDate=b.dataset.date;renderCalendar();renderEvents()});renderEvents()}
+function renderEvents(){const dayEvents=events.filter(e=>localDate(new Date(e.starts_at))===selectedDate).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));$('selectedLabel').textContent=new Date(selectedDate+'T12:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});$('eventCount').textContent=dayEvents.length+' Termine';if(!dayEvents.length){$('eventsList').textContent='Noch keine Termine an diesem Tag.';return}$('eventsList').innerHTML=dayEvents.map(e=>`<div class="event"><div class="time">${new Date(e.starts_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</div><div style="flex:1;min-width:0"><div class="event-title">${escapeHtml(e.title)}</div><div class="event-meta">${escapeHtml(e.category||'Familie')}${e.reminder_minutes?` · Erinnerung ${e.reminder_minutes>=1440?'1 Tag':e.reminder_minutes+' Min.'} vorher`:''}</div>${e.description?`<div class="event-meta">${escapeHtml(e.description)}</div>`:''}</div><div class="event-actions"><button class="secondary" data-edit="${e.id}">Ändern</button><button class="danger" data-del="${e.id}">×</button></div></div>`).join('');$('eventsList').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(events.find(e=>e.id===b.dataset.edit)));$('eventsList').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>deleteEvent(b.dataset.del))}
+$('prevMonth').onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()-1);renderCalendar()};$('nextMonth').onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()+1);renderCalendar()};$('todayBtn').onclick=()=>{shownMonth=new Date();selectedDate=localDate(new Date());renderCalendar()};
+supabase.auth.onAuthStateChange((_event,session)=>{user=session?.user||null;if(!user){show('authView');$('connection').textContent='Nicht angemeldet'}else loadFamily()});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{})}
+refreshSession();
+</script>
+</body>
+</html>
