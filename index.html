@@ -31,7 +31,8 @@
     <div class="field"><label for="email">E-Mail-Adresse</label><input id="email" type="email" autocomplete="email" placeholder="name@beispiel.de"></div>
     <div class="field"><label for="password">Passwort</label><input id="password" type="password" autocomplete="current-password" placeholder="Mindestens 8 Zeichen"></div>
     <div class="row"><button id="loginBtn">Anmelden</button><button id="signupBtn" class="secondary">Konto erstellen</button></div>
-    <p class="small muted">Die Anmeldung erfolgt sicher über Supabase. Dein Passwort wird nicht in dieser App gespeichert.</p>
+    <button id="resendConfirmationBtn" class="secondary" style="width:100%;margin-top:10px">Bestätigungs-E-Mail erneut senden</button>
+    <p class="small muted">Falls die Bestätigungs-E-Mail nicht angekommen ist, kannst du sie hier erneut anfordern. Die Anmeldung erfolgt sicher über Supabase. Dein Passwort wird nicht in dieser App gespeichert.</p>
   </section>
 
   <section id="familyView" class="card hidden">
@@ -96,6 +97,7 @@ async function loadEvents(){const {data,error}=await supabase.from('calendar_eve
 function subscribeRealtime(){if(channel)supabase.removeChannel(channel);channel=supabase.channel('family-events-'+family.id).on('postgres_changes',{event:'*',schema:'public',table:'calendar_events',filter:'family_id=eq.'+family.id},()=>loadEvents()).subscribe()}
 $('loginBtn').onclick=async()=>{clearMsg('authMessage');const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)msg('authMessage',error.message);else await refreshSession()};
 $('signupBtn').onclick=async()=>{clearMsg('authMessage');const {data,error}=await supabase.auth.signUp({email:$('email').value.trim(),password:$('password').value,options:{emailRedirectTo:location.origin}});if(error)msg('authMessage',error.message);else msg('authMessage',data.session?'Konto erstellt. Du bist angemeldet.':'Bitte bestätige deine E-Mail über den zugesandten Link. Danach kannst du dich anmelden.','success')};
+$('resendConfirmationBtn').onclick=async()=>{clearMsg('authMessage');const email=$('email').value.trim();if(!email){msg('authMessage','Bitte zuerst deine E-Mail-Adresse eingeben.');$('email').focus();return}const {error}=await supabase.auth.resend({type:'signup',email,options:{emailRedirectTo:location.href}});if(error)msg('authMessage','E-Mail konnte nicht erneut gesendet werden: '+error.message);else msg('authMessage','Eine neue Bestätigungs-E-Mail wurde angefordert. Bitte Posteingang und Spam-Ordner prüfen.','success')};
 $('logoutBtn').onclick=async()=>{await supabase.auth.signOut();family=null;events=[];show('authView');$('connection').textContent='Abgemeldet'};
 $('createFamilyBtn').onclick=async()=>{clearMsg('familyMessage');const name=$('familyName').value.trim();if(!name){msg('familyMessage','Bitte einen Familiennamen eingeben.');return}const {data,error}=await supabase.rpc('create_family',{p_name:name});if(error){msg('familyMessage','Familie konnte nicht erstellt werden: '+error.message);return}await loadFamily()};
 $('joinFamilyBtn').onclick=async()=>{clearMsg('familyMessage');const code=$('inviteCode').value.trim().toUpperCase();if(!code){msg('familyMessage','Bitte Einladungscode eingeben.');return}const {error}=await supabase.rpc('join_family',{p_code:code});if(error){msg('familyMessage','Beitritt fehlgeschlagen: '+error.message);return}await loadFamily()};
