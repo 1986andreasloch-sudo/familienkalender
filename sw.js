@@ -36,7 +36,9 @@ self.addEventListener('push', event => {
   } catch {
     data = {
       title: 'Familienkalender',
-      body: event.data ? event.data.text() : 'Du hast eine Erinnerung.'
+      body: event.data
+        ? event.data.text()
+        : 'Du hast eine Erinnerung.'
     };
   }
 
@@ -62,16 +64,17 @@ self.addEventListener('notificationclick', event => {
 
   const url = new URL(
     event.notification.data?.url || './',
-    self.location.origin
+    self.registration.scope
   ).href;
 
   event.waitUntil(
     clients.matchAll({
       type: 'window',
       includeUncontrolled: true
-    }).then(windowClients => {
+    }).then(async windowClients => {
       for (const client of windowClients) {
-        if (client.url.startsWith(self.location.origin)) {
+        if (client.url.startsWith(self.registration.scope)) {
+          await client.navigate(url);
           return client.focus();
         }
       }
@@ -81,6 +84,7 @@ self.addEventListener('notificationclick', event => {
   );
 });
 
+// Offline-Unterstützung
 self.addEventListener('fetch', event => {
   if (
     event.request.method === 'GET' &&
