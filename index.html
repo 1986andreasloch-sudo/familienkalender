@@ -59,6 +59,8 @@
     <section class="card">
       <div class="row" style="align-items:flex-start"><div style="flex:1"><div class="sub">Gemeinsamer Kalender</div><h2 id="familyTitle" style="margin:3px 0">Familie</h2><div class="small muted" id="userLabel"></div></div><button id="logoutBtn" class="secondary" style="flex:0 0 auto">Abmelden</button></div>
       <div class="row" style="margin-top:14px"><button id="inviteBtn" class="secondary">Anita einladen</button><button id="newEventBtn">+ Termin</button></div>
+      <button id="enablePushBtn" style="width:100%;margin-top:12px">Push-Erinnerungen aktivieren</button>
+      <div id="pushMessage" class="small muted" style="margin-top:8px" aria-live="polite">Aktiviere Push-Benachrichtigungen auf diesem Gerät, damit Erinnerungen ankommen können.</div>
       <div id="inviteResult" class="success hidden" style="margin-top:12px"></div>
     </section>
     <section class="card">
@@ -76,7 +78,7 @@
       <div class="row"><div class="field"><label for="eventCategory">Kategorie</label><select id="eventCategory"><option>Familie</option><option>Kinder</option><option>Haushalt</option><option>Arbeit</option><option>Freizeit</option><option>Wichtig</option></select></div><div class="field"><label for="eventReminder">Erinnerung</label><select id="eventReminder"><option value="0">Keine</option><option value="15">15 Minuten vorher</option><option value="30" selected>30 Minuten vorher</option><option value="60">1 Stunde vorher</option><option value="1440">1 Tag vorher</option></select></div></div>
       <div class="field"><label for="eventDescription">Notiz (optional)</label><textarea id="eventDescription" rows="2" placeholder="Weitere Informationen"></textarea></div>
       <div class="row"><button id="saveEventBtn">Termin speichern</button><button id="cancelEventBtn" class="secondary">Abbrechen</button></div>
-      <div class="small muted" style="margin-top:10px">Erinnerungen werden zunächst im Termin gespeichert. Push-Erinnerungen im Hintergrund richten wir als nächsten Schritt ein.</div>
+      <div class="small muted" style="margin-top:10px">Push-Erinnerungen werden über den Familienkalender-Dienst zugestellt, sobald dieser Termin fällig ist.</div>
     </section>
   </main>
   <div class="footer">Familienkalender · Prototyp 1 · Daten werden in eurem Supabase-Projekt gespeichert.</div>
@@ -85,18 +87,102 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const SUPABASE_URL = 'https://jdqbbyzrlxwfbncckqup.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Qb582yErIf7ScwRbqbPaeA_J2wBFffl';
+const VAPID_PUBLIC_KEY = 'BAUjP7h9ujqmdn1g_kvhTokNUC80H6LzJjyn3JFZOa0o6GkuQSD6Ouc3lM-LCuKdfLN1e36LEBpxlgBcleKxqXU';
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const $ = id => document.getElementById(id);
 let user=null, family=null, events=[], selectedDate=localDate(new Date()), shownMonth=new Date(), editingId=null, channel=null;
+
 // Recovery-Link kann den Typ im Hash oder in der URL-Abfrage übergeben.
 const recoveryParams = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.replace(/^\?/, ''));
 let isPasswordRecovery = recoveryParams.get('type') === 'recovery';
+
 function localDate(d){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
 function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function msg(id,text,type='error'){const el=$(id);el.className=type;el.textContent=text;el.classList.remove('hidden')}
 function clearMsg(id){$(id).classList.add('hidden');$(id).textContent=''}
 function show(view){['authView','resetPasswordView','familyView','appView'].forEach(id=>$(id).classList.toggle('hidden',id!==view))}
 function keepRecoveryView(){if(!isPasswordRecovery)return false;show('resetPasswordView');$('connection').textContent='Passwort zurücksetzen';return true}
+
+function urlBase64ToUint8Array(base64String){
+  const padding='='.repeat((4-base64String.length%4)%4);
+  const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');
+  const raw=atob(base64);
+  const output=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)output[i]=raw.charCodeAt(i);
+  return output;
+}
+
+async function updatePushButtonState(){
+  const button=$('enablePushBtn');
+  if(!button)return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    button.disabled=true;
+    button.textContent='Push auf diesem Browser nicht verfügbar';
+    $('pushMessage').textContent='Bitte öffne den Familienkalender in Chrome auf Android und installiere ihn gegebenenfalls als App.';
+    return;
+  }
+  try{
+    const registration=await navigator.serviceWorker.ready;
+    const subscription=await registration.pushManager.getSubscription();
+    if(subscription){
+      button.textContent='Push-Erinnerungen sind aktiviert';
+      $('pushMessage').textContent='Dieses Gerät ist für Push-Benachrichtigungen registriert.';
+    }else{
+      button.textContent='Push-Erinnerungen aktivieren';
+      $('pushMessage').textContent='Aktiviere Push-Benachrichtigungen auf diesem Gerät.';
+    }
+  }catch(error){
+    $('pushMessage').textContent='Push-Status konnte nicht geprüft werden: '+error.message;
+  }
+}
+
+async function enablePushNotifications(){
+  const button=$('enablePushBtn');
+  button.disabled=true;
+  button.textContent='Push wird eingerichtet…';
+  $('pushMessage').className='small muted';
+  $('pushMessage').textContent='Bitte kurz warten…';
+  try{
+    if(!user||!family)throw new Error('Bitte zuerst anmelden und einen Familienkalender öffnen.');
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+      throw new Error('Dieser Browser unterstützt keine Push-Benachrichtigungen. Bitte Chrome auf Android verwenden.');
+    }
+    if(!window.isSecureContext)throw new Error('Push benötigt eine sichere HTTPS-Verbindung.');
+    let permission=Notification.permission;
+    if(permission==='default')permission=await Notification.requestPermission();
+    if(permission!=='granted')throw new Error('Benachrichtigungen wurden nicht erlaubt. Bitte die Website-Benachrichtigungen in den Android-Einstellungen freigeben.');
+
+    const registration=await navigator.serviceWorker.ready;
+    let subscription=await registration.pushManager.getSubscription();
+    if(!subscription){
+      subscription=await registration.pushManager.subscribe({
+        userVisibleOnly:true,
+        applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+
+    const {error}=await supabase.from('push_subscriptions').upsert({
+      endpoint:subscription.endpoint,
+      user_id:user.id,
+      family_id:family.id,
+      subscription:subscription.toJSON(),
+      updated_at:new Date().toISOString()
+    },{onConflict:'endpoint'});
+
+    if(error)throw new Error('Push-Abo konnte nicht in Supabase gespeichert werden: '+error.message);
+
+    button.textContent='Push-Erinnerungen sind aktiviert';
+    $('pushMessage').className='success';
+    $('pushMessage').textContent='Dieses Gerät ist erfolgreich registriert. Push-Erinnerungen können jetzt an dieses Gerät gesendet werden.';
+  }catch(error){
+    $('pushMessage').className='error';
+    $('pushMessage').textContent=error.message||'Push konnte nicht aktiviert werden.';
+    await updatePushButtonState();
+  }finally{
+    button.disabled=false;
+  }
+}
+
 async function refreshSession(){const {data:{session}}=await supabase.auth.getSession();user=session?.user||null;if(keepRecoveryView())return;if(user) await loadFamily(); else {show('authView');$('connection').textContent='Nicht angemeldet'} }
 async function loadFamily(){
  if(keepRecoveryView())return;
@@ -108,7 +194,7 @@ async function loadFamily(){
  const {data:f,error:fe}=await supabase.from('families').select('id,name').eq('id',members[0].family_id).single();
  if(keepRecoveryView())return;
  if(fe){show('familyView');msg('familyMessage','Familie konnte nicht geladen werden: '+fe.message);return}
- family=f; $('familyTitle').textContent=f.name; $('userLabel').textContent=user.email; show('appView'); await loadEvents(); subscribeRealtime(); renderCalendar();
+ family=f; $('familyTitle').textContent=f.name; $('userLabel').textContent=user.email; show('appView'); await loadEvents(); subscribeRealtime(); renderCalendar(); updatePushButtonState();
 }
 async function loadEvents(){const {data,error}=await supabase.from('calendar_events').select('*').eq('family_id',family.id).order('starts_at');if(error){alert('Termine konnten nicht geladen werden: '+error.message);return}events=data||[];$('connection').textContent='Synchronisiert';renderCalendar();renderEvents()}
 function subscribeRealtime(){if(channel)supabase.removeChannel(channel);channel=supabase.channel('family-events-'+family.id).on('postgres_changes',{event:'*',schema:'public',table:'calendar_events',filter:'family_id=eq.'+family.id},()=>loadEvents()).subscribe()}
@@ -121,6 +207,7 @@ $('logoutBtn').onclick=async()=>{await supabase.auth.signOut();family=null;event
 $('createFamilyBtn').onclick=async()=>{clearMsg('familyMessage');const name=$('familyName').value.trim();if(!name){msg('familyMessage','Bitte einen Familiennamen eingeben.');return}const {data,error}=await supabase.rpc('create_family',{p_name:name});if(error){msg('familyMessage','Familie konnte nicht erstellt werden: '+error.message);return}await loadFamily()};
 $('joinFamilyBtn').onclick=async()=>{clearMsg('familyMessage');const code=$('inviteCode').value.trim().toUpperCase();if(!code){msg('familyMessage','Bitte Einladungscode eingeben.');return}const {error}=await supabase.rpc('join_family',{p_code:code});if(error){msg('familyMessage','Beitritt fehlgeschlagen: '+error.message);return}await loadFamily()};
 $('inviteBtn').onclick=async()=>{const {data,error}=await supabase.rpc('create_family_invite',{p_family_id:family.id});if(error){msg('inviteResult','Einladung konnte nicht erstellt werden: '+error.message);return}const code=data;$('inviteResult').textContent='Einladungscode für Anita: '+code+' · 7 Tage gültig. Bitte sicher teilen.';$('inviteResult').classList.remove('hidden');try{await navigator.clipboard.writeText(code);$('inviteResult').textContent+=' (Code wurde kopiert.)'}catch{}}
+$('enablePushBtn').onclick=enablePushNotifications;
 $('newEventBtn').onclick=()=>openForm();$('cancelEventBtn').onclick=()=>{$('eventForm').classList.add('hidden');editingId=null};
 function openForm(e=null){editingId=e?.id||null;$('formHeading').textContent=e?'Termin bearbeiten':'Neuen Termin eintragen';$('eventTitle').value=e?.title||'';$('eventDate').value=e?localDate(new Date(e.starts_at)):selectedDate;$('eventTime').value=e?new Date(e.starts_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'09:00';$('eventCategory').value=e?.category||'Familie';$('eventReminder').value=String(e?.reminder_minutes??30);$('eventDescription').value=e?.description||'';$('eventForm').classList.remove('hidden');$('eventForm').scrollIntoView({behavior:'smooth',block:'start'})}
 $('saveEventBtn').onclick=async()=>{const title=$('eventTitle').value.trim(),date=$('eventDate').value,time=$('eventTime').value;if(!title||!date||!time){alert('Bitte Titel, Datum und Uhrzeit ausfüllen.');return}const starts=new Date(date+'T'+time);const payload={family_id:family.id,title,starts_at:starts.toISOString(),category:$('eventCategory').value,reminder_minutes:Number($('eventReminder').value)||null,description:$('eventDescription').value.trim()||null,updated_at:new Date().toISOString()};let result;if(editingId)result=await supabase.from('calendar_events').update(payload).eq('id',editingId);else result=await supabase.from('calendar_events').insert({...payload,created_by:user.id});if(result.error){alert('Speichern fehlgeschlagen: '+result.error.message);return}$('eventForm').classList.add('hidden');editingId=null;selectedDate=date;await loadEvents()};
@@ -129,7 +216,7 @@ function renderCalendar(){const y=shownMonth.getFullYear(),m=shownMonth.getMonth
 function renderEvents(){const dayEvents=events.filter(e=>localDate(new Date(e.starts_at))===selectedDate).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));$('selectedLabel').textContent=new Date(selectedDate+'T12:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});$('eventCount').textContent=dayEvents.length+' Termine';if(!dayEvents.length){$('eventsList').textContent='Noch keine Termine an diesem Tag.';return}$('eventsList').innerHTML=dayEvents.map(e=>`<div class="event"><div class="time">${new Date(e.starts_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</div><div style="flex:1;min-width:0"><div class="event-title">${escapeHtml(e.title)}</div><div class="event-meta">${escapeHtml(e.category||'Familie')}${e.reminder_minutes?` · Erinnerung ${e.reminder_minutes>=1440?'1 Tag':e.reminder_minutes+' Min.'} vorher`:''}</div>${e.description?`<div class="event-meta">${escapeHtml(e.description)}</div>`:''}</div><div class="event-actions"><button class="secondary" data-edit="${e.id}">Ändern</button><button class="danger" data-del="${e.id}">×</button></div></div>`).join('');$('eventsList').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openForm(events.find(e=>e.id===b.dataset.edit)));$('eventsList').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>deleteEvent(b.dataset.del))}
 $('prevMonth').onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()-1);renderCalendar()};$('nextMonth').onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()+1);renderCalendar()};$('todayBtn').onclick=()=>{shownMonth=new Date();selectedDate=localDate(new Date());renderCalendar()};
 supabase.auth.onAuthStateChange((event,session)=>{user=session?.user||null;if(event==='PASSWORD_RECOVERY'){isPasswordRecovery=true;keepRecoveryView();return}if(keepRecoveryView())return;if(!user){show('authView');$('connection').textContent='Nicht angemeldet'}else if(event==='SIGNED_IN'||event==='INITIAL_SESSION'){loadFamily()}});
-if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{})}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(error=>console.error('Service Worker konnte nicht registriert werden:',error))}
 refreshSession();
 </script>
 </body>
